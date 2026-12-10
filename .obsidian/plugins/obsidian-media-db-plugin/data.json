@@ -1,0 +1,9 @@
+{
+  "templates": true,
+  "useDefaultFrontMatter": false,
+  "openNoteInNewTab": true,
+  "imageDownload": false,
+  "bookTemplate": "Templates/Book (search).md",
+  "bookFileNameTemplate": "{{ title }}",
+  "bookFolder": "Books"
+}

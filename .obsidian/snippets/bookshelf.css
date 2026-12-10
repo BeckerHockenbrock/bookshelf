@@ -1,0 +1,247 @@
+/* ==========================================================
+   Bookshelf — a quiet, cover-first reading log
+   Applies to: Home (cssclass "bookshelf"), book notes
+   (cssclass "book"), and Bookshelf.base opened directly.
+   ========================================================== */
+
+/* ---------- Palette ---------- */
+body {
+  --shelf-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --shelf-gold: #d9a441;
+  --shelf-rose: #d9667a;
+  --shelf-radius: 4px;
+}
+.theme-light {
+  --shelf-ink: #2b2420;
+  --shelf-muted: #8a7d72;
+  --shelf-paper: #f6f1e9;
+  --shelf-rule: #e3d9cb;
+  --shelf-shadow: 0 1px 2px rgba(40, 28, 18, .18), 0 6px 14px -6px rgba(40, 28, 18, .35);
+  --shelf-shadow-hover: 0 2px 4px rgba(40, 28, 18, .2), 0 16px 26px -10px rgba(40, 28, 18, .45);
+}
+.theme-dark {
+  --shelf-ink: #ece4d8;
+  --shelf-muted: #9a8f84;
+  --shelf-paper: #1b1715;
+  --shelf-rule: #332b26;
+  --shelf-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 8px 16px -6px rgba(0, 0, 0, .7);
+  --shelf-shadow-hover: 0 2px 4px rgba(0, 0, 0, .5), 0 18px 30px -10px rgba(0, 0, 0, .85);
+}
+
+/* ---------- Page surface ---------- */
+.markdown-preview-view.bookshelf,
+.markdown-source-view.bookshelf,
+.markdown-preview-view.book,
+.markdown-source-view.book,
+.workspace-leaf-content[data-type="bases"] .view-content {
+  background-color: var(--shelf-paper);
+  color: var(--shelf-ink);
+}
+
+.bookshelf h1,
+.bookshelf .HyperMD-header-1,
+.bookshelf .inline-title,
+.book .inline-title,
+.book h2 {
+  font-family: var(--shelf-serif);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--shelf-ink);
+}
+.bookshelf h1, .bookshelf .HyperMD-header-1 { font-size: 2.6em; margin-bottom: .2em; }
+.bookshelf .HyperMD-header-1 .cm-header,
+.book .HyperMD-header-2 .cm-header { font-family: var(--shelf-serif); font-weight: 500; }
+.bookshelf { --metadata-display-editing: none; --metadata-display-reading: none; }   /* keep Home clean */
+.bookshelf .inline-title { display: none; }   /* the H1 is the title on Home */
+
+/* Section headings on Home: small caps label with a hairline rule */
+.bookshelf h2,
+.bookshelf .HyperMD-header-2 {
+  font-family: var(--font-interface);
+  font-size: .72em;
+  font-weight: 600;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--shelf-muted);
+  border-bottom: 1px solid var(--shelf-rule);
+  padding-bottom: .5em;
+  margin-top: 2.2em;
+}
+.bookshelf .HyperMD-header-2 .cm-header {
+  font-family: var(--font-interface);
+  font-weight: 600;
+  color: var(--shelf-muted);
+}
+
+/* ---------- Embedded shelves: no chrome, no scroll box ---------- */
+.bookshelf .bases-embed,
+.book .bases-embed {
+  max-height: none;
+  --popover-height: 10000px;
+}
+.bookshelf .bases-embed .bases-view,
+.book .bases-embed .bases-view { max-height: none; }
+.bookshelf .bases-embed .bases-header,
+.book .bases-embed .bases-header,
+.bookshelf .bases-embed .embed-actions,
+.book .bases-embed .embed-actions { display: none; }
+
+/* ---------- Cover cards (everywhere Bookshelf shows cards) ---------- */
+.bookshelf .bases-cards-container,
+.book .bases-cards-container,
+.workspace-leaf-content[data-type="bases"] .bases-cards-container {
+  --bases-cards-container-background: transparent;
+  --bases-cards-background: transparent;
+  --bases-cards-shadow: none;
+  --bases-cards-shadow-hover: none;
+  --bases-cards-cover-background: var(--shelf-rule);
+}
+
+.bookshelf .bases-cards-item,
+.book .bases-cards-item,
+.workspace-leaf-content[data-type="bases"] .bases-cards-item {
+  overflow: visible;
+  contain: layout style;
+  padding-top: 0;
+}
+
+.bookshelf .bases-cards-cover,
+.book .bases-cards-cover,
+.workspace-leaf-content[data-type="bases"] .bases-cards-cover {
+  border-radius: var(--shelf-radius);
+  box-shadow: var(--shelf-shadow);
+  transition: transform 180ms cubic-bezier(.2, .8, .2, 1), box-shadow 180ms ease;
+}
+/* spine shading + thin edge, so covers read as physical books */
+.bookshelf .bases-cards-cover::after,
+.book .bases-cards-cover::after,
+.workspace-leaf-content[data-type="bases"] .bases-cards-cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(90deg,
+    rgba(0, 0, 0, .28) 0%,
+    rgba(255, 255, 255, .14) 2.5%,
+    rgba(0, 0, 0, .08) 5%,
+    transparent 9%,
+    transparent 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06), inset 0 0 0 .5px rgba(0, 0, 0, .25);
+}
+.bookshelf .bases-cards-item:hover .bases-cards-cover,
+.workspace-leaf-content[data-type="bases"] .bases-cards-item:hover .bases-cards-cover {
+  transform: translateY(-4px);
+  box-shadow: var(--shelf-shadow-hover);
+}
+
+/* Title + byline under each cover */
+.bookshelf .bases-cards-property.mod-title .bases-cards-line,
+.workspace-leaf-content[data-type="bases"] .bases-cards-property.mod-title .bases-cards-line {
+  font-family: var(--shelf-serif);
+  font-size: var(--font-ui-small);
+  font-weight: 500;
+}
+.bookshelf .bases-cards-label,
+.workspace-leaf-content[data-type="bases"] .bases-cards-label { display: none; }
+.bookshelf .bases-cards-line,
+.workspace-leaf-content[data-type="bases"] .bases-cards-line {
+  font-size: var(--font-ui-smaller);
+  color: var(--shelf-gold);
+  letter-spacing: .06em;
+}
+.bookshelf .bases-cards-property.mod-title .bases-cards-line,
+.workspace-leaf-content[data-type="bases"] .bases-cards-property.mod-title .bases-cards-line {
+  color: var(--shelf-ink);
+  letter-spacing: 0;
+}
+.bookshelf .bases-cards-line:empty::before,
+.workspace-leaf-content[data-type="bases"] .bases-cards-line:empty::before { content: ""; }
+
+/* ---------- Book page: cover floats beside the text ---------- */
+.markdown-preview-view.book .bases-embed,
+.markdown-source-view.book .internal-embed:has(.bases-embed) {
+  float: left;
+  width: 220px;
+  margin: .25em 2em 1.5em 0;
+}
+.book .bases-cards-container .bases-cards-item:hover .bases-cards-cover { transform: none; }
+.book .bases-cards-label { display: none; }
+.book .bases-cards-line { font-size: var(--font-ui-smaller); text-align: center; }
+.book .bases-cards-line:empty::before { content: ""; }
+.book .bases-cards-line a { color: var(--shelf-gold); text-decoration: none; }
+.book .bases-cards-line a:hover { text-decoration: underline; }
+.markdown-preview-view.book h2 {
+  font-size: 1.15em;
+  border-bottom: 1px solid var(--shelf-rule);
+  padding-bottom: .3em;
+}
+.book blockquote {
+  font-family: var(--shelf-serif);
+  font-style: italic;
+  border-left: 2px solid var(--shelf-gold);
+  color: var(--shelf-ink);
+}
+.book .inline-title { font-size: 2.2em; }
+
+/* Properties panel: quieter */
+.book .metadata-container {
+  --metadata-label-text-color: var(--shelf-muted);
+  font-size: var(--font-ui-small);
+  border-bottom: 1px solid var(--shelf-rule);
+  padding-bottom: .6em;
+  margin-bottom: 1.4em;
+}
+
+/* Phone: cover goes on top instead of beside */
+.is-phone .markdown-preview-view.book .bases-embed,
+.is-phone .markdown-source-view.book .internal-embed:has(.bases-embed) {
+  float: none;
+  width: 180px;
+  margin: 0 auto 1.5em;
+}
+
+/* ---------- Diary table ---------- */
+.workspace-leaf-content[data-type="bases"] .bases-table-container {
+  font-family: var(--shelf-serif);
+}
+
+/* ---------- "+ Add a book" button on Home ---------- */
+.callout[data-callout="shelf-add"] {
+  --callout-icon: none;
+  display: inline-block;
+  padding: 0;
+  margin: .4em 0 0;
+  background: none;
+  border: none;
+  mix-blend-mode: normal;
+}
+.callout[data-callout="shelf-add"] .callout-icon { display: none; }
+.callout[data-callout="shelf-add"] .callout-title { padding: 0; gap: 0; }
+.callout[data-callout="shelf-add"] .callout-title-inner a {
+  display: inline-block;
+  padding: .45em 1.1em;
+  border-radius: 999px;
+  border: 1px solid var(--shelf-gold);
+  color: var(--shelf-gold);
+  background: transparent;
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  letter-spacing: .02em;
+  text-decoration: none;
+  background-image: none;
+  padding-right: 1.1em;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.callout[data-callout="shelf-add"] .callout-title-inner a:hover {
+  background: var(--shelf-gold);
+  color: var(--shelf-paper);
+}
+.callout[data-callout="shelf-add"] .callout-content {
+  padding: .5em 0 0 .3em;
+  font-size: var(--font-ui-smaller);
+  color: var(--shelf-muted);
+}
+.callout[data-callout="shelf-add"] .callout-content p { margin: 0; }
+.callout[data-callout="shelf-add"] .callout-content strong { color: var(--shelf-ink); font-weight: 600; }

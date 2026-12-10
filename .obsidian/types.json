@@ -1,0 +1,16 @@
+{
+  "types": {
+    "author": "text",
+    "isbn": "text",
+    "cover": "text",
+    "status": "text",
+    "started": "date",
+    "finished": "date",
+    "rating": "number",
+    "liked": "checkbox",
+    "reread": "checkbox",
+    "pages": "number",
+    "genre": "multitext",
+    "cssclasses": "multitext"
+  }
+}

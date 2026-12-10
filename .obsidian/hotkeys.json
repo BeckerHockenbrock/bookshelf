@@ -1,0 +1,8 @@
+{
+  "obsidian-media-db-plugin:open-media-db-search-modal-with-book": [
+    {
+      "modifiers": ["Mod", "Shift"],
+      "key": "B"
+    }
+  ]
+}

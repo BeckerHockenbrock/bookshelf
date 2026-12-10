@@ -1,0 +1,13 @@
+# Obsidian UI state (open tabs, pane sizes) — changes constantly
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/cache
+
+# Community plugin code — reinstallable from Obsidian; settings (data.json) are kept
+.obsidian/plugins/*/main.js
+.obsidian/plugins/*/styles.css
+
+# Obsidian trash and macOS / iCloud clutter
+.trash/
+.DS_Store
+*.icloud

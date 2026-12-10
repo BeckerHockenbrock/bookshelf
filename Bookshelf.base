@@ -1,0 +1,131 @@
+filters:
+  and:
+    - file.inFolder("Books")
+formulas:
+  cover: 'if(cover && cover.toString().startsWith("http"), cover, if(isbn && isbn.toString().length >= 10, "https://covers.openlibrary.org/b/isbn/" + isbn.toString() + "-L.jpg", "#3a2f28"))'
+  stars: if(rating, "★".repeat(rating.floor()) + if(rating - rating.floor() >= 0.5, "½", ""), "")
+  heart: if(liked, "♥", "")
+  byline: '[formula.stars, formula.heart, if(reread, "↻", "")].filter(value != "").join(" ")'
+  find: 'if(formula.cover.startsWith("http"), "", link("https://openlibrary.org/search?q=" + file.name.replace(/ /g, "+"), "Find this book’s ISBN"))'
+  when: if(finished, finished.format("MMM D, YYYY"), "")
+properties:
+  formula.byline:
+    displayName: " "
+  formula.stars:
+    displayName: Rating
+  formula.heart:
+    displayName: Liked
+  formula.when:
+    displayName: Finished
+  file.name:
+    displayName: Title
+views:
+  - type: cards
+    name: Shelf
+    filters:
+      and:
+        - status == "read"
+    order:
+      - file.name
+      - formula.byline
+    sort:
+      - property: finished
+        direction: DESC
+    image: formula.cover
+    imageAspectRatio: 1.5
+    cardSize: 150
+  - type: cards
+    name: Recent
+    filters:
+      and:
+        - status == "read"
+    order:
+      - formula.byline
+    sort:
+      - property: finished
+        direction: DESC
+    limit: 6
+    image: formula.cover
+    imageAspectRatio: 1.5
+    cardSize: 130
+  - type: cards
+    name: Reading
+    filters:
+      and:
+        - status == "reading"
+    order:
+      - file.name
+      - author
+    sort:
+      - property: started
+        direction: DESC
+    image: formula.cover
+    imageAspectRatio: 1.5
+    cardSize: 170
+  - type: cards
+    name: Want to Read
+    filters:
+      and:
+        - status == "want"
+    order:
+      - file.name
+      - author
+    sort:
+      - property: file.ctime
+        direction: DESC
+    image: formula.cover
+    imageAspectRatio: 1.5
+    cardSize: 130
+  - type: cards
+    name: Favourites
+    filters:
+      and:
+        - liked == true
+    order:
+      - file.name
+    sort:
+      - property: finished
+        direction: DESC
+    image: formula.cover
+    imageAspectRatio: 1.5
+    cardSize: 150
+  - type: cards
+    name: This Year
+    filters:
+      and:
+        - status == "read"
+        - finished.year == today().year
+    order:
+      - formula.byline
+    sort:
+      - property: finished
+        direction: ASC
+    image: formula.cover
+    imageAspectRatio: 1.5
+    cardSize: 110
+  - type: table
+    name: Diary
+    filters:
+      and:
+        - status == "read"
+    order:
+      - formula.when
+      - file.name
+      - author
+      - formula.stars
+      - formula.heart
+    sort:
+      - property: finished
+        direction: DESC
+  - type: cards
+    name: Cover
+    filters:
+      and:
+        - file.path == this.file.path
+    order:
+      - formula.find
+    image: formula.cover
+    imageAspectRatio: 1.5
+    cardSize: 220
+newItemFolder: Books
+newItemTemplate: Templates/Book.md
