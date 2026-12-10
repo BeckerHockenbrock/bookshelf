@@ -15,3 +15,7 @@
 # ...but keep this vault's own Bookshelf add-on
 !.obsidian/plugins/bookshelf/main.js
 !.obsidian/plugins/bookshelf/styles.css
+
+# My own books and reading data stay out of the repo — only the setup is shared
+Books/
+.obsidian/plugins/bookshelf/data.json
