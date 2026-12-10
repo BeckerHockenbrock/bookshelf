@@ -34,6 +34,10 @@ function safeName(title) {
 function coverFor(fm, size = 'M') {
   if (!fm) return '';
   if (typeof fm.cover === 'string' && /^https?:\/\//.test(fm.cover)) {
+    if (/mzstatic\.com/.test(fm.cover)) {
+      const px = { S: '/60x90bb.', M: '/200x300bb.', L: '/600x900bb.' }[size] || '/600x900bb.';
+      return fm.cover.replace(/\/\d+x\d+bb\./, px);
+    }
     return fm.cover.replace(/-L\.jpg$/, `-${size}.jpg`);
   }
   const isbn = fm.isbn ? String(fm.isbn) : '';
@@ -92,6 +96,103 @@ function thumb(parent, src) {
   const box = parent.createDiv('bookshelf-thumb');
   if (src) box.createEl('img', { attr: { src, loading: 'lazy', alt: '' } });
   return box;
+}
+
+/* ---------------- Look: made-up covers, cover colours, spines ---------------- */
+
+function hashStr(str) {
+  let h = 2166136261;
+  for (const c of String(str)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+/* [background, ink, accent] for books with no cover */
+const PALETTES = [
+  ['#2f4a3f', '#efe6d0', '#d9a441'], ['#7a2e2a', '#f3e7d3', '#e8c27a'], ['#23324d', '#ece4d8', '#c9a45c'],
+  ['#d8c9a8', '#2b2420', '#8a3b2e'], ['#4b3a5a', '#efe3ea', '#e0b36a'], ['#b5643c', '#fbf0e0', '#2b2420'],
+  ['#1f1c1a', '#e9dfcf', '#d9a441'], ['#5d6b4a', '#f4ecd8', '#e7d39a'], ['#e6ddd0', '#1e2a3a', '#b33a3a'],
+  ['#3e5e6e', '#f1ebe0', '#f0c987'],
+];
+const paletteFor = (title) => PALETTES[hashStr(title) % PALETTES.length];
+
+/* A simple typeset cover: title and author on a colour picked from the title. */
+function madeCover(box, title, author) {
+  const h = hashStr(title);
+  const [bg, ink, accent] = paletteFor(title);
+  box.empty();
+  box.addClass('is-made', `is-made-${(h >> 5) % 3}`);
+  box.style.setProperty('--made-bg', bg);
+  box.style.setProperty('--made-ink', ink);
+  box.style.setProperty('--made-accent', accent);
+  const longest = Math.max(...String(title).split(/\s+/).map((w) => w.length));
+  box.style.setProperty('--made-fit', String(Math.min(1, 8 / Math.max(1, longest))));
+  const inner = box.createDiv('bookshelf-made');
+  inner.createDiv('bookshelf-made-rule');
+  inner.createDiv({ cls: 'bookshelf-made-title', text: title });
+  inner.createDiv('bookshelf-made-rule');
+  if (author) inner.createDiv({ cls: 'bookshelf-made-author', text: String(author).split(',')[0] });
+}
+
+/* A cover (real or made-up) that opens the book when tapped. */
+function drawCover(parent, plugin, b, size, cls = 'bookshelf-home-cover') {
+  const box = parent.createDiv(cls);
+  const src = coverFor(b.fm, size);
+  if (src) {
+    const img = box.createEl('img', { attr: { src, alt: '', loading: 'lazy' } });
+    img.addEventListener('error', () => madeCover(box, b.file.basename, b.fm.author));
+  } else madeCover(box, b.file.basename, b.fm.author);
+  box.addEventListener('click', () => plugin.open(b.file));
+  return box;
+}
+
+const toHex = (r, g, b) => '#' + [r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+function luminance(hex) {
+  const n = parseInt(String(hex).slice(1), 16);
+  return (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+}
+
+/* The cover's main colour, favouring rich colours over greys. */
+async function coverColour(url) {
+  const res = await Promise.race([requestUrl({ url, throw: false }), wait(8000).then(() => null)]);
+  if (!res || res.status >= 400 || !res.arrayBuffer || res.arrayBuffer.byteLength < 300) return null;
+  const bmp = await createImageBitmap(new Blob([res.arrayBuffer]));
+  const W = 20, H = 30;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(bmp, 0, 0, W, H);
+  const px = ctx.getImageData(0, 0, W, H).data;
+  let r = 0, g = 0, b = 0, total = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const R = px[i], G = px[i + 1], B = px[i + 2];
+    const max = Math.max(R, G, B), min = Math.min(R, G, B);
+    const sat = (max - min) / 255;
+    const lum = (max + min) / 510;
+    const w = 0.04 + sat * sat * Math.max(0, 1 - Math.abs(lum - 0.5) * 1.6);
+    r += R * w; g += G * w; b += B * w; total += w;
+  }
+  return total ? toHex(r / total, g / total, b / total) : null;
+}
+
+/* A book drawn as a spine, sized by page count. */
+function drawSpine(parent, plugin, b) {
+  const title = b.file.basename;
+  const h = hashStr(title);
+  const pages = Number(b.fm.pages) || 280;
+  const s = parent.createDiv({ cls: `bookshelf-spine is-band-${h % 4}`, attr: { 'aria-label': title, 'data-tooltip-position': 'top' } });
+  s.style.width = `${Math.round(Math.max(26, Math.min(54, 16 + pages / 16)))}px`;
+  s.style.height = `${150 + (h % 46)}px`;
+  const paint = (col) => {
+    if (!col) return;
+    s.style.setProperty('--spine', col);
+    s.toggleClass('is-light', luminance(col) > 0.6);
+  };
+  const now = plugin.colourNow(b.fm, title);
+  if (now) paint(now); else plugin.colourFor(b.fm, title).then(paint);
+  s.createSpan({ cls: 'bookshelf-spine-title', text: title });
+  if (b.fm.author) s.createSpan({ cls: 'bookshelf-spine-author', text: String(b.fm.author).split(',')[0].split(' ').pop() });
+  s.addEventListener('click', () => plugin.open(b.file));
+  return s;
 }
 
 /* ---------------- Stars + heart ---------------- */
@@ -467,15 +568,16 @@ class BookCard extends MarkdownRenderChild {
     const fm = this.plugin.fm(file);
     const status = fm.status || 'want';
 
-    /* cover */
+    /* cover, and a soft glow in its colour */
     const coverBox = el.createDiv('bookshelf-card-cover');
     const src = coverFor(fm, 'L');
     if (src) {
       const img = coverBox.createEl('img', { attr: { src, alt: '' } });
-      img.addEventListener('error', () => { img.remove(); this.placeholder(coverBox, file); });
+      img.addEventListener('error', () => madeCover(coverBox, file.basename, fm.author));
     } else {
-      this.placeholder(coverBox, file);
+      madeCover(coverBox, file.basename, fm.author);
     }
+    this.plugin.tint(el, fm, file.basename);
 
     const info = el.createDiv('bookshelf-card-info');
     if (fm.author) info.createDiv({ cls: 'bookshelf-card-author', text: `by ${fm.author}` });
@@ -534,12 +636,6 @@ class BookCard extends MarkdownRenderChild {
     this.button(foot, src ? 'Change cover' : 'Find cover', 'mod-link', () => this.plugin.pickCover(file));
   }
 
-  placeholder(box, file) {
-    box.addClass('is-blank');
-    box.createDiv({ cls: 'bookshelf-card-blank-title', text: file.basename });
-    const b = box.createEl('button', { cls: 'bookshelf-btn mod-primary', text: 'Find cover' });
-    b.addEventListener('click', (e) => { e.preventDefault(); this.plugin.pickCover(file); });
-  }
 }
 
 /* ---------------- ```bookshelf-home``` block: the Home page ---------------- */
@@ -574,7 +670,8 @@ class GoalModal extends Modal {
   onClose() { this.contentEl.empty(); }
 }
 
-class HomeView extends MarkdownRenderChild {
+/* Re-renders when any book changes. */
+class LiveView extends MarkdownRenderChild {
   constructor(el, plugin) {
     super(el);
     this.plugin = plugin;
@@ -599,7 +696,21 @@ class HomeView extends MarkdownRenderChild {
   books() {
     return this.plugin.books().map((file) => ({ file, fm: this.plugin.fm(file) }));
   }
+  heading(parent, text, count) {
+    const h = parent.createDiv('bookshelf-home-h');
+    h.createSpan({ text });
+    if (count) h.createSpan({ cls: 'bookshelf-home-count', text: String(count) });
+    return h;
+  }
+  empty(parent, text) {
+    parent.createDiv({ cls: 'bookshelf-home-empty', text });
+  }
+  cover(parent, b, size) {
+    return drawCover(parent, this.plugin, b, size);
+  }
+}
 
+class HomeView extends LiveView {
   render() {
     const el = this.containerEl;
     el.empty();
@@ -634,37 +745,44 @@ class HomeView extends MarkdownRenderChild {
 
     /* shelves */
     const read = all.filter((b) => b.fm.status === 'read').sort(byDateDesc('finished'));
-    this.shelf(el, 'Recently finished', read.slice(0, 20), 'Books you finish will show up here.', true);
+    this.readShelf(el, read);
     this.shelf(el, 'Up next', all.filter((b) => (b.fm.status || 'want') === 'want')
       .sort((a, b) => b.file.stat.ctime - a.file.stat.ctime), 'Add a book to start your list.');
     this.shelf(el, 'Favourites', read.filter((b) => b.fm.liked === true), 'Tap the heart on a book you love.', true);
   }
 
-  heading(parent, text, count) {
-    const h = parent.createDiv('bookshelf-home-h');
-    h.createSpan({ text });
-    if (count) h.createSpan({ cls: 'bookshelf-home-count', text: String(count) });
-  }
-  empty(parent, text) {
-    parent.createDiv({ cls: 'bookshelf-home-empty', text });
-  }
-  cover(parent, b, size) {
-    const box = parent.createDiv('bookshelf-home-cover');
-    const src = coverFor(b.fm, size);
-    const blank = () => {
-      box.addClass('is-blank');
-      box.createDiv({ cls: 'bookshelf-home-cover-title', text: b.file.basename });
-    };
-    if (src) {
-      const img = box.createEl('img', { attr: { src, alt: '', loading: 'lazy' } });
-      img.addEventListener('error', () => { img.remove(); blank(); });
-    } else blank();
-    box.addEventListener('click', () => this.plugin.open(b.file));
-    return box;
+  /* Recently finished: covers on a ledge, or every read book as spines. */
+  readShelf(parent, read) {
+    const spines = this.plugin.settings.shelfView === 'spines';
+    const h = this.heading(parent, 'Recently finished', !spines && read.length > 4 ? read.length : 0);
+    if (read.length) {
+      const tools = h.createDiv('bookshelf-home-tools');
+      const pick = (view, label) => {
+        const x = tools.createEl('button', { cls: 'bookshelf-view-btn', text: label });
+        x.toggleClass('is-active', (this.plugin.settings.shelfView || 'covers') === view);
+        x.addEventListener('click', async (e) => {
+          e.preventDefault();
+          if ((this.plugin.settings.shelfView || 'covers') === view) return;
+          this.plugin.settings.shelfView = view;
+          await this.plugin.saveSettings();
+          this.render();
+        });
+      };
+      pick('covers', 'Covers');
+      pick('spines', 'Spines');
+      const all = tools.createEl('button', { cls: 'bookshelf-view-btn is-link', text: 'Library →' });
+      all.addEventListener('click', (e) => { e.preventDefault(); this.plugin.openLibrary(); });
+    }
+    if (!read.length) return this.empty(parent, 'Books you finish will show up here.');
+    if (!spines) return this.shelfRow(parent, read.slice(0, 20), true);
+    const scroll = parent.createDiv('bookshelf-spines');
+    const row = scroll.createDiv('bookshelf-spines-row');
+    for (const b of read) drawSpine(row, this.plugin, b);
   }
 
   nowCard(parent, b) {
     const card = parent.createDiv('bookshelf-now-card');
+    this.plugin.tint(card, b.fm, b.file.basename);
     this.cover(card, b, 'M');
     const info = card.createDiv('bookshelf-now-info');
     const title = info.createDiv({ cls: 'bookshelf-now-title', text: b.file.basename });
@@ -697,10 +815,14 @@ class HomeView extends MarkdownRenderChild {
   shelf(parent, title, items, emptyText, showStars) {
     this.heading(parent, title, items.length > 4 ? items.length : 0);
     if (!items.length) return this.empty(parent, emptyText);
+    this.shelfRow(parent, items, showStars);
+  }
+  shelfRow(parent, items, showStars) {
     const row = parent.createDiv('bookshelf-shelf');
     for (const b of items) {
       const item = row.createDiv('bookshelf-shelf-item');
       this.cover(item, b, 'M');
+      item.createDiv('bookshelf-ledge');
       const cap = item.createDiv('bookshelf-shelf-cap');
       cap.createDiv({ cls: 'bookshelf-shelf-title', text: b.file.basename });
       const meta = showStars ? [starText(b.fm.rating), b.fm.liked === true ? '♥' : ''].filter(Boolean).join(' ') : (b.fm.author || '');
@@ -710,13 +832,106 @@ class HomeView extends MarkdownRenderChild {
   }
 }
 
+/* ---------------- ```bookshelf-library``` block: every book as a wall of covers ---------------- */
+
+const LIB_FILTERS = [
+  ['read', 'Read'], ['liked', 'Favourites'], ['reading', 'Reading'], ['want', 'Want to read'], ['all', 'Everything'],
+];
+
+class LibraryView extends LiveView {
+  render() {
+    const el = this.containerEl;
+    el.empty();
+    el.addClass('bookshelf-home', 'bookshelf-library');
+    const all = this.books();
+    const filter = this.filter || 'read';
+    const read = all.filter((b) => b.fm.status === 'read');
+
+    /* a few numbers */
+    const pages = read.reduce((n, b) => n + (Number(b.fm.pages) || 0), 0);
+    const rated = read.filter((b) => Number(b.fm.rating));
+    const avg = rated.length ? rated.reduce((n, b) => n + Number(b.fm.rating), 0) / rated.length : 0;
+    const stats = el.createDiv('bookshelf-lib-stats');
+    const stat = (num, label) => {
+      const x = stats.createDiv('bookshelf-lib-stat');
+      x.createDiv({ cls: 'bookshelf-lib-num', text: num });
+      x.createDiv({ cls: 'bookshelf-lib-label', text: label });
+    };
+    stat(String(read.length), read.length === 1 ? 'book read' : 'books read');
+    if (pages) stat(pages.toLocaleString(), 'pages');
+    if (avg) stat(avg.toFixed(1) + '★', 'average');
+    const liked = read.filter((b) => b.fm.liked === true).length;
+    if (liked) stat(String(liked), liked === 1 ? 'favourite' : 'favourites');
+
+    /* filter chips */
+    const chips = el.createDiv('bookshelf-chips');
+    for (const [key, label] of LIB_FILTERS) {
+      const c = chips.createEl('button', { cls: 'bookshelf-chip', text: label });
+      c.toggleClass('is-active', filter === key);
+      c.addEventListener('click', (e) => { e.preventDefault(); this.filter = key; this.render(); });
+    }
+
+    let items;
+    if (filter === 'read') items = read;
+    else if (filter === 'liked') items = read.filter((b) => b.fm.liked === true);
+    else if (filter === 'all') items = all;
+    else items = all.filter((b) => (b.fm.status || 'want') === filter);
+
+    if (!items.length) {
+      const msg = { read: 'Nothing read yet. Log a past read to start your wall.', liked: 'Tap the heart on a book you love.',
+        reading: 'Nothing on the go right now.', want: 'Your Want to read list is empty.', all: 'No books yet.' }[filter];
+      return this.empty(el, msg);
+    }
+
+    if (filter === 'read' || filter === 'liked') {
+      /* grouped by the year you finished them */
+      const groups = new Map();
+      for (const b of items.sort(byDateDesc('finished'))) {
+        const y = String(b.fm.finished || '').slice(0, 4) || 'Earlier';
+        if (!groups.has(y)) groups.set(y, []);
+        groups.get(y).push(b);
+      }
+      for (const [y, list] of groups) {
+        this.heading(el, y, list.length);
+        this.grid(el, list, true);
+      }
+    } else {
+      const sorted = filter === 'all'
+        ? items.sort((a, b) => a.file.basename.localeCompare(b.file.basename))
+        : items.sort((a, b) => b.file.stat.ctime - a.file.stat.ctime);
+      this.heading(el, LIB_FILTERS.find((f) => f[0] === filter)[1], sorted.length);
+      this.grid(el, sorted, filter === 'all');
+    }
+  }
+
+  grid(parent, items, showStars) {
+    const grid = parent.createDiv('bookshelf-grid');
+    for (const b of items) {
+      const item = grid.createDiv('bookshelf-grid-item');
+      this.cover(item, b, 'M');
+      const cap = item.createDiv('bookshelf-shelf-cap');
+      cap.createDiv({ cls: 'bookshelf-shelf-title', text: b.file.basename });
+      const isRead = b.fm.status === 'read';
+      const meta = showStars && isRead
+        ? [starText(b.fm.rating), b.fm.liked === true ? '♥' : ''].filter(Boolean).join(' ')
+        : (b.fm.author || '');
+      if (meta) cap.createDiv({ cls: 'bookshelf-shelf-meta' + (showStars && isRead ? ' is-stars' : ''), text: meta });
+      cap.addEventListener('click', () => this.plugin.open(b.file));
+    }
+  }
+}
+
 /* ---------------- Plugin ---------------- */
 
 module.exports = class BookshelfPlugin extends Plugin {
   async onload() {
-    this.settings = Object.assign({ goal: 0 }, await this.loadData());
+    this.settings = Object.assign({ goal: 0, shelfView: 'covers', colours: {} }, await this.loadData());
+    this.pending = new Map();
     this.registerMarkdownCodeBlockProcessor('bookshelf-home', (src, el, ctx) => {
       ctx.addChild(new HomeView(el, this));
+    });
+    this.registerMarkdownCodeBlockProcessor('bookshelf-library', (src, el, ctx) => {
+      ctx.addChild(new LibraryView(el, this));
     });
     this.registerMarkdownCodeBlockProcessor('bookshelf', (src, el, ctx) => {
       ctx.addChild(new BookCard(el, this, ctx.sourcePath));
@@ -727,6 +942,7 @@ module.exports = class BookshelfPlugin extends Plugin {
     this.addCommand({ id: 'add-book', name: 'Add a book', icon: 'book-plus', callback: () => this.openAdd() });
     this.addCommand({ id: 'find-book', name: 'Find a book on my shelf', icon: 'search', callback: () => this.openFind() });
     this.addCommand({ id: 'log-read', name: 'Log a book I’ve read', icon: 'book-check', callback: () => this.openLog() });
+    this.addCommand({ id: 'open-library', name: 'Open my library', icon: 'library', callback: () => this.openLibrary() });
     this.addCommand({ id: 'pick-next', name: 'Pick my next read', icon: 'dices', callback: () => this.pickNext() });
     this.bookCommand('start-reading', 'Start reading this book', (f) => this.startReading(f));
     this.bookCommand('finish-reading', 'Finished this book', (f) => this.finish(f));
@@ -736,6 +952,7 @@ module.exports = class BookshelfPlugin extends Plugin {
     this.registerObsidianProtocolHandler('bookshelf-find', () => this.openFind());
     this.registerObsidianProtocolHandler('bookshelf-pick', () => this.pickNext());
     this.registerObsidianProtocolHandler('bookshelf-log', () => this.openLog());
+    this.registerObsidianProtocolHandler('bookshelf-library', () => this.openLibrary());
   }
 
   bookCommand(id, name, fn) {
@@ -773,6 +990,47 @@ module.exports = class BookshelfPlugin extends Plugin {
     await this.app.fileManager.processFrontMatter(file, (fm) => {
       for (const [k, v] of Object.entries(props)) fm[k] = v;
     });
+  }
+
+  async saveSettings() {
+    await this.saveData(this.settings);
+  }
+
+  /* Cover colours: worked out once per cover, then remembered. */
+  colourNow(fm, title) {
+    const src = coverFor(fm, 'S');
+    if (!src) return paletteFor(title)[0];
+    return this.settings.colours[src] || null;
+  }
+  colourFor(fm, title) {
+    const now = this.colourNow(fm, title);
+    if (now) return Promise.resolve(now);
+    const src = coverFor(fm, 'S');
+    if (!this.pending.has(src)) {
+      this.pending.set(src, coverColour(src).catch(() => null).then((c) => {
+        if (c) {
+          this.settings.colours[src] = c;
+          clearTimeout(this.saveTimer);
+          this.saveTimer = setTimeout(() => this.saveSettings(), 2000);
+        }
+        return c || paletteFor(title)[0];
+      }));
+    }
+    return this.pending.get(src);
+  }
+  tint(el, fm, title) {
+    const apply = (c) => { if (c) { el.style.setProperty('--book-tint', c); el.addClass('has-tint'); } };
+    const now = this.colourNow(fm, title);
+    if (now) apply(now); else this.colourFor(fm, title).then(apply);
+  }
+
+  async openLibrary() {
+    const path = 'Library.md';
+    let f = this.app.vault.getAbstractFileByPath(path);
+    if (!(f instanceof TFile)) {
+      f = await this.app.vault.create(path, '---\ncssclasses:\n  - bookshelf\n---\n# Library\n\n```bookshelf-library\n```\n');
+    }
+    await this.open(f);
   }
 
   /* actions */
