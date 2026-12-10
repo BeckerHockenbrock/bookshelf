@@ -97,7 +97,8 @@ function thumb(parent, src) {
 /* ---------------- Stars + heart ---------------- */
 
 function renderRater(parent, plugin, file, opts = {}) {
-  const fm = plugin.fm(file);
+  const fm = opts.state || plugin.fm(file);
+  const save = (props) => (opts.state ? Object.assign(opts.state, props) : plugin.setProps(file, props));
   let rating = Number(fm.rating) || 0;
   let liked = fm.liked === true;
 
@@ -125,7 +126,7 @@ function renderRater(parent, plugin, file, opts = {}) {
         e.stopPropagation();
         rating = rating === half ? 0 : half; // click the same value again to clear
         paint(rating);
-        await plugin.setProps(file, { rating: rating || null });
+        await save({ rating: rating || null });
       });
     }
   }
@@ -140,7 +141,7 @@ function renderRater(parent, plugin, file, opts = {}) {
     e.stopPropagation();
     liked = !liked;
     heart.toggleClass('is-on', liked);
-    await plugin.setProps(file, { liked });
+    await save({ liked });
   });
   return row;
 }
@@ -148,9 +149,10 @@ function renderRater(parent, plugin, file, opts = {}) {
 /* ---------------- Add a book (Open Library search) ---------------- */
 
 class AddBookModal extends SuggestModal {
-  constructor(app, plugin, coverFor = null) {
+  constructor(app, plugin, coverFor = null, mode = 'add') {
     super(app);
     this.plugin = plugin;
+    this.mode = mode; // 'add' = want to read; 'read' = log a book already read
     this.coverFor = coverFor; // a book file: pick a result to use its cover and details
     this.seq = 0;
     this.last = [];
@@ -158,10 +160,10 @@ class AddBookModal extends SuggestModal {
     this.limit = 13;
     this.emptyStateText = 'Type a title or author…';
     this.modalEl.addClass('bookshelf-modal');
-    this.setPlaceholder(coverFor ? 'Search for this book’s cover…' : 'Search for a book…');
+    this.setPlaceholder(coverFor ? 'Search for this book’s cover…' : mode === 'read' ? 'Which book did you read?' : 'Search for a book…');
     this.setInstructions([
       { command: '↑↓', purpose: 'move' },
-      { command: '↵', purpose: coverFor ? 'use this cover' : 'add to shelf' },
+      { command: '↵', purpose: coverFor ? 'use this cover' : mode === 'read' ? 'log it' : 'add to Want to Read' },
       { command: 'esc', purpose: 'close' },
     ]);
   }
@@ -238,7 +240,7 @@ class AddBookModal extends SuggestModal {
       const box = el.createDiv('bookshelf-thumb is-blank');
       setIcon(box, 'pencil');
       const t = el.createDiv('bookshelf-result-text');
-      t.createDiv({ cls: 'bookshelf-result-title', text: `Add “${b.title}” by hand` });
+      t.createDiv({ cls: 'bookshelf-result-title', text: this.mode === 'read' ? `Log “${b.title}” by hand` : `Add “${b.title}” by hand` });
       t.createDiv({ cls: 'bookshelf-result-meta', text: 'A blank book you fill in yourself' });
       return;
     }
@@ -248,10 +250,22 @@ class AddBookModal extends SuggestModal {
     const meta = [(b.author_name || []).slice(0, 2).join(', '), b.first_publish_year].filter(Boolean).join(' · ');
     t.createDiv({ cls: 'bookshelf-result-meta', text: meta });
     if (!this.coverFor && this.plugin.bookFile(b.title)) t.createDiv({ cls: 'bookshelf-badge', text: 'On your shelf' });
+    if (!this.coverFor && this.mode === 'add') {
+      const readIt = el.createEl('button', { cls: 'bookshelf-readit', text: 'Read it' });
+      readIt.setAttr('aria-label', 'I’ve already read this');
+      for (const t of ['mousedown', 'pointerdown', 'touchstart']) readIt.addEventListener(t, (e) => e.stopPropagation());
+      readIt.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.close();
+        new LogReadModal(this.app, this.plugin, b).open();
+      });
+    }
   }
 
   onChooseSuggestion(b) {
     if (this.coverFor) this.plugin.applyDetails(this.coverFor, b, true);
+    else if (this.mode === 'read') new LogReadModal(this.app, this.plugin, b).open();
     else this.plugin.createBook(b);
   }
 }
@@ -286,6 +300,77 @@ class FindBookModal extends FuzzySuggestModal {
   }
   onChooseItem(f) {
     this.plugin.open(f);
+  }
+}
+
+/* ---------------- Log a book you've already read ---------------- */
+
+class LogReadModal extends Modal {
+  constructor(app, plugin, book) {
+    super(app);
+    this.plugin = plugin;
+    this.book = book;
+    this.state = { rating: 0, liked: false };
+  }
+  onOpen() {
+    this.modalEl.addClass('bookshelf-rating-modal', 'bookshelf-log-modal');
+    const { contentEl } = this;
+    const b = this.book;
+    const existing = this.plugin.bookFile(b.title);
+    if (existing) {
+      const fm = this.plugin.fm(existing);
+      this.state.rating = Number(fm.rating) || 0;
+      this.state.liked = fm.liked === true;
+    }
+
+    const src = b.cover_large || (b.cover_i ? `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg` : '')
+      || (existing ? coverFor(this.plugin.fm(existing), 'M') : '');
+    if (src) contentEl.createEl('img', { cls: 'bookshelf-rating-cover', attr: { src, alt: '' } });
+    contentEl.createEl('h3', { text: b.title });
+    const author = (b.author_name || []).slice(0, 2).join(', ');
+    if (author) contentEl.createDiv({ cls: 'bookshelf-log-author', text: author });
+
+    contentEl.createDiv({ cls: 'bookshelf-rating-sub', text: 'How was it?' });
+    renderRater(contentEl, this.plugin, null, { large: true, state: this.state });
+
+    const when = contentEl.createDiv('bookshelf-log-when');
+    when.createSpan({ cls: 'bookshelf-date-label', text: 'Finished' });
+    const month = when.createEl('input', { type: 'month', cls: 'bookshelf-log-month' });
+    month.value = window.moment().format('YYYY-MM');
+    month.max = window.moment().format('YYYY-MM');
+    const forget = when.createEl('button', { cls: 'bookshelf-btn mod-link', text: 'Don’t remember' });
+    forget.addEventListener('click', (e) => {
+      e.preventDefault();
+      const off = !month.disabled;
+      month.disabled = off;
+      when.toggleClass('is-unknown', off);
+      forget.setText(off ? 'Pick a month' : 'Don’t remember');
+    });
+
+    const row = contentEl.createDiv('bookshelf-log-actions');
+    const save = async (another) => {
+      let finished = null;
+      if (!month.disabled && month.value) {
+        // this month → today; an earlier month → its first day
+        finished = month.value === window.moment().format('YYYY-MM') ? today() : `${month.value}-01`;
+      }
+      this.close();
+      await this.plugin.createBook(b, {
+        status: 'read',
+        finished,
+        rating: this.state.rating || null,
+        liked: this.state.liked,
+        quiet: another,
+      });
+      if (another) this.plugin.openLog();
+    };
+    row.createEl('button', { cls: 'mod-cta bookshelf-done', text: existing ? 'Save' : 'Add to shelf' })
+      .addEventListener('click', () => save(false));
+    row.createEl('button', { cls: 'bookshelf-btn', text: existing ? 'Save & log another' : 'Add & log another' })
+      .addEventListener('click', () => save(true));
+  }
+  onClose() {
+    this.contentEl.empty();
   }
 }
 
@@ -641,6 +726,7 @@ module.exports = class BookshelfPlugin extends Plugin {
 
     this.addCommand({ id: 'add-book', name: 'Add a book', icon: 'book-plus', callback: () => this.openAdd() });
     this.addCommand({ id: 'find-book', name: 'Find a book on my shelf', icon: 'search', callback: () => this.openFind() });
+    this.addCommand({ id: 'log-read', name: 'Log a book I’ve read', icon: 'book-check', callback: () => this.openLog() });
     this.addCommand({ id: 'pick-next', name: 'Pick my next read', icon: 'dices', callback: () => this.pickNext() });
     this.bookCommand('start-reading', 'Start reading this book', (f) => this.startReading(f));
     this.bookCommand('finish-reading', 'Finished this book', (f) => this.finish(f));
@@ -649,6 +735,7 @@ module.exports = class BookshelfPlugin extends Plugin {
     this.registerObsidianProtocolHandler('bookshelf-add', () => this.openAdd());
     this.registerObsidianProtocolHandler('bookshelf-find', () => this.openFind());
     this.registerObsidianProtocolHandler('bookshelf-pick', () => this.pickNext());
+    this.registerObsidianProtocolHandler('bookshelf-log', () => this.openLog());
   }
 
   bookCommand(id, name, fn) {
@@ -692,6 +779,9 @@ module.exports = class BookshelfPlugin extends Plugin {
   openAdd() {
     new AddBookModal(this.app, this).open();
   }
+  openLog() {
+    new AddBookModal(this.app, this, null, 'read').open();
+  }
   openFind() {
     new FindBookModal(this.app, this).open();
   }
@@ -706,9 +796,17 @@ module.exports = class BookshelfPlugin extends Plugin {
     this.open(f);
   }
 
-  async createBook(b) {
+  /* opts (for logging a past read): { status, finished, rating, liked, quiet } */
+  async createBook(b, opts = null) {
+    const props = opts ? { status: opts.status, finished: opts.finished, rating: opts.rating, liked: opts.liked } : null;
     const existing = this.bookFile(b.title);
     if (existing) {
+      if (props) {
+        await this.setProps(existing, props);
+        new Notice(`Updated ${existing.basename}`);
+        if (!opts.quiet) await this.open(existing);
+        return;
+      }
       new Notice(`${existing.basename} is already on your shelf`);
       return this.open(existing);
     }
@@ -719,11 +817,15 @@ module.exports = class BookshelfPlugin extends Plugin {
     if (tpl instanceof TFile) content = await this.app.vault.read(tpl);
 
     const file = await this.app.vault.create(normalizePath(`${BOOKS}/${safeName(b.title)}.md`), content);
-    if (!b.manual) {
-      await this.applyDetails(file, b, false);
+    if (!b.manual) await this.applyDetails(file, b, false);
+    if (props) {
+      await this.setProps(file, props);
+      const stars = starText(props.rating);
+      new Notice(`Added ${file.basename} to Read${stars ? ' ' + stars : ''}`);
+    } else if (!b.manual) {
       new Notice(`Added ${file.basename} to Want to Read`);
     }
-    await this.open(file);
+    if (!(opts && opts.quiet)) await this.open(file);
   }
 
   /* Copy author / ISBN / cover / pages from a search result. When only changing
