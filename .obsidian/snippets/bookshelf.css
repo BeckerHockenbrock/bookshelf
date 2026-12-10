@@ -245,3 +245,17 @@ body {
 }
 .callout[data-callout="shelf-add"] .callout-content p { margin: 0; }
 .callout[data-callout="shelf-add"] .callout-content strong { color: var(--shelf-ink); font-weight: 600; }
+.callout[data-callout="shelf-add"] .callout-title-inner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.callout[data-callout="shelf-add"] .callout-title-inner a ~ a {
+  border-color: var(--shelf-rule);
+  color: var(--shelf-muted);
+}
+.callout[data-callout="shelf-add"] .callout-title-inner a ~ a:hover {
+  background: transparent;
+  border-color: var(--shelf-muted);
+  color: var(--shelf-ink);
+}

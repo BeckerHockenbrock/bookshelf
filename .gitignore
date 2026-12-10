@@ -11,3 +11,7 @@
 .trash/
 .DS_Store
 *.icloud
+
+# ...but keep this vault's own Bookshelf add-on
+!.obsidian/plugins/bookshelf/main.js
+!.obsidian/plugins/bookshelf/styles.css

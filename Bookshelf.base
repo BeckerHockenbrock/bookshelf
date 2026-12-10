@@ -2,11 +2,11 @@ filters:
   and:
     - file.inFolder("Books")
 formulas:
-  cover: 'if(cover && cover.toString().startsWith("http"), cover, if(isbn && isbn.toString().length >= 10, "https://covers.openlibrary.org/b/isbn/" + isbn.toString() + "-L.jpg", "#3a2f28"))'
+  cover: if(cover && cover.toString().startsWith("http"), cover, if(isbn && isbn.toString().length >= 10, "https://covers.openlibrary.org/b/isbn/" + isbn.toString() + "-L.jpg", "#3a2f28"))
   stars: if(rating, "★".repeat(rating.floor()) + if(rating - rating.floor() >= 0.5, "½", ""), "")
   heart: if(liked, "♥", "")
   byline: '[formula.stars, formula.heart, if(reread, "↻", "")].filter(value != "").join(" ")'
-  find: 'if(formula.cover.startsWith("http"), "", link("https://openlibrary.org/search?q=" + file.name.replace(/ /g, "+"), "Find this book’s ISBN"))'
+  find: if(formula.cover.startsWith("http"), "", link("https://openlibrary.org/search?q=" + file.name.replace(/ /g, "+"), "Find this book’s ISBN"))
   when: if(finished, finished.format("MMM D, YYYY"), "")
 properties:
   formula.byline:

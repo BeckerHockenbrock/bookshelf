@@ -2,6 +2,7 @@
 status: want
 author:
 isbn: ""
+cover:
 started:
 finished:
 rating:
@@ -10,6 +11,9 @@ cssclasses:
   - book
 ---
 ![[Bookshelf.base#Cover]]
+
+```bookshelf
+```
 
 ## Thoughts
 

@@ -1,5 +1,5 @@
 {
-  "obsidian-media-db-plugin:open-media-db-search-modal-with-book": [
+  "bookshelf:add-book": [
     {
       "modifiers": ["Mod", "Shift"],
       "key": "B"
