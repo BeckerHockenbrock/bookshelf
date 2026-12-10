@@ -148,19 +148,20 @@ function renderRater(parent, plugin, file, opts = {}) {
 /* ---------------- Add a book (Open Library search) ---------------- */
 
 class AddBookModal extends SuggestModal {
-  constructor(app, plugin) {
+  constructor(app, plugin, coverFor = null) {
     super(app);
     this.plugin = plugin;
+    this.coverFor = coverFor; // a book file: pick a result to use its cover and details
     this.seq = 0;
     this.last = [];
     this.cache = new Map();
     this.limit = 13;
     this.emptyStateText = 'Type a title or author…';
     this.modalEl.addClass('bookshelf-modal');
-    this.setPlaceholder('Search for a book…');
+    this.setPlaceholder(coverFor ? 'Search for this book’s cover…' : 'Search for a book…');
     this.setInstructions([
       { command: '↑↓', purpose: 'move' },
-      { command: '↵', purpose: 'add to shelf' },
+      { command: '↵', purpose: coverFor ? 'use this cover' : 'add to shelf' },
       { command: 'esc', purpose: 'close' },
     ]);
   }
@@ -169,6 +170,11 @@ class AddBookModal extends SuggestModal {
     super.onOpen();
     // iOS predictive text can hold the word "in progress"; search again once it settles.
     this.inputEl.addEventListener('compositionend', () => this.onInput());
+    if (this.coverFor) {
+      const fm = this.plugin.fm(this.coverFor);
+      this.inputEl.value = [this.coverFor.basename, fm.author].filter(Boolean).join(' ');
+      this.onInput();
+    }
   }
 
   showMessage(text) {
@@ -202,7 +208,7 @@ class AddBookModal extends SuggestModal {
     // Ask Apple Books at the same time, in case Open Library can't be reached.
     const apple = searchApple(q);
     const url = `${OL}/search.json?q=${encodeURIComponent(q)}&limit=12` +
-      '&fields=key,title,author_name,first_publish_year,cover_i,isbn';
+      '&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median';
     const ol = await fetchJson(url, 5000);
     if (id !== this.seq) return this.last;
 
@@ -221,7 +227,7 @@ class AddBookModal extends SuggestModal {
     }
     if (docs) this.cache.set(key, docs);
     docs = docs || [];
-    this.last = [...docs, manual];
+    this.last = this.coverFor ? docs : [...docs, manual];
     return this.last;
   }
 
@@ -241,11 +247,12 @@ class AddBookModal extends SuggestModal {
     t.createDiv({ cls: 'bookshelf-result-title', text: b.title });
     const meta = [(b.author_name || []).slice(0, 2).join(', '), b.first_publish_year].filter(Boolean).join(' · ');
     t.createDiv({ cls: 'bookshelf-result-meta', text: meta });
-    if (this.plugin.bookFile(b.title)) t.createDiv({ cls: 'bookshelf-badge', text: 'On your shelf' });
+    if (!this.coverFor && this.plugin.bookFile(b.title)) t.createDiv({ cls: 'bookshelf-badge', text: 'On your shelf' });
   }
 
   onChooseSuggestion(b) {
-    this.plugin.createBook(b);
+    if (this.coverFor) this.plugin.applyDetails(this.coverFor, b, true);
+    else this.plugin.createBook(b);
   }
 }
 
@@ -306,59 +313,147 @@ class RatingModal extends Modal {
   }
 }
 
-/* ---------------- ```bookshelf``` block on each book page ---------------- */
+/* ---------------- ```bookshelf``` block: the book's header ---------------- */
 
-class BookActions extends MarkdownRenderChild {
+const stop = (e) => e.stopPropagation();
+function guard(el) {
+  // Keep clicks and typing inside the block from moving the editor's cursor.
+  for (const t of ['mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'keypress', 'touchstart', 'pointerdown']) {
+    el.addEventListener(t, stop);
+  }
+}
+
+class BookCard extends MarkdownRenderChild {
   constructor(el, plugin, path) {
     super(el);
     this.plugin = plugin;
     this.path = path;
   }
   onload() {
+    guard(this.containerEl);
     this.render();
     this.registerEvent(this.plugin.app.metadataCache.on('changed', (f) => {
-      if (f.path === this.path) this.render();
+      if (f.path === this.path && !this.containerEl.contains(document.activeElement)) this.render();
     }));
+  }
+  get file() {
+    const f = this.plugin.app.vault.getAbstractFileByPath(this.path);
+    return f instanceof TFile ? f : null;
   }
   button(parent, text, cls, fn) {
     const b = parent.createEl('button', { text, cls: 'bookshelf-btn ' + (cls || '') });
-    b.addEventListener('mousedown', (e) => e.stopPropagation());
     b.addEventListener('click', (e) => {
       e.preventDefault();
-      e.stopPropagation();
       fn();
     });
     return b;
   }
+  dateField(parent, label, key, value) {
+    const wrap = parent.createEl('label', { cls: 'bookshelf-date' + (value ? '' : ' is-empty') });
+    wrap.createSpan({ cls: 'bookshelf-date-label', text: label });
+    const shown = wrap.createSpan({ cls: 'bookshelf-date-value', text: value ? fmtDate(value) : 'Add date' });
+    const input = wrap.createEl('input', { type: 'date' });
+    input.value = value ? String(value).slice(0, 10) : '';
+    input.addEventListener('change', async () => {
+      shown.setText(input.value ? fmtDate(input.value) : 'Add date');
+      await this.plugin.setProps(this.file, { [key]: input.value || null });
+      input.blur();
+    });
+    return wrap;
+  }
+  numberField(parent, key, value, placeholder) {
+    const input = parent.createEl('input', { type: 'number', cls: 'bookshelf-num', attr: { inputmode: 'numeric', min: '0', placeholder } });
+    if (value) input.value = String(value);
+    const save = async () => {
+      const n = parseInt(input.value, 10);
+      await this.plugin.setProps(this.file, { [key]: Number.isFinite(n) && n > 0 ? n : null });
+    };
+    input.addEventListener('change', save);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+    return input;
+  }
+
   render() {
     const el = this.containerEl;
+    const file = this.file;
     el.empty();
-    el.addClass('bookshelf-actions');
-    const file = this.plugin.app.vault.getAbstractFileByPath(this.path);
-    if (!(file instanceof TFile)) return;
+    el.addClass('bookshelf-card');
+    if (!file) return;
     const fm = this.plugin.fm(file);
     const status = fm.status || 'want';
 
-    const head = el.createDiv('bookshelf-actions-head');
-    head.createSpan({ cls: `bookshelf-chip is-${status}`, text: STATUS_LABEL[status] || status });
-    const when = status === 'read' && fm.finished ? `Finished ${fmtDate(fm.finished)}`
-      : status === 'reading' && fm.started ? `Started ${fmtDate(fm.started)}` : '';
-    if (when) head.createSpan({ cls: 'bookshelf-when', text: when });
+    /* cover */
+    const coverBox = el.createDiv('bookshelf-card-cover');
+    const src = coverFor(fm, 'L');
+    if (src) {
+      const img = coverBox.createEl('img', { attr: { src, alt: '' } });
+      img.addEventListener('error', () => { img.remove(); this.placeholder(coverBox, file); });
+    } else {
+      this.placeholder(coverBox, file);
+    }
 
+    const info = el.createDiv('bookshelf-card-info');
+    if (fm.author) info.createDiv({ cls: 'bookshelf-card-author', text: `by ${fm.author}` });
+
+    /* status switcher */
+    const seg = info.createDiv('bookshelf-seg');
+    for (const [key, label] of [['want', 'Want to read'], ['reading', 'Reading'], ['read', 'Read']]) {
+      const b = seg.createEl('button', { cls: `bookshelf-seg-btn is-${key}`, text: label });
+      b.toggleClass('is-active', status === key);
+      b.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (status !== key) this.plugin.setStatus(file, key);
+      });
+    }
+
+    /* rating (only once read) */
     if (status === 'read') {
-      renderRater(el, this.plugin, file);
+      const rate = info.createDiv('bookshelf-card-rate');
+      renderRater(rate, this.plugin, file, { large: true });
+      const rr = rate.createSpan({ cls: 'bookshelf-reread', text: '↻', attr: { 'aria-label': 'Reread' } });
+      rr.toggleClass('is-on', fm.reread === true);
+      rr.addEventListener('click', () => this.plugin.setProps(file, { reread: !(fm.reread === true) }));
     }
 
-    const row = el.createDiv('bookshelf-actions-row');
-    if (status === 'want') {
-      this.button(row, 'Start reading', 'mod-primary', () => this.plugin.startReading(file));
-      this.button(row, 'Already read it', '', () => this.plugin.finish(file));
-    } else if (status === 'reading') {
-      this.button(row, 'Finished', 'mod-primary', () => this.plugin.finish(file));
-      this.button(row, 'Back to want to read', 'mod-quiet', () => this.plugin.setProps(file, { status: 'want' }));
-    } else if (status === 'read') {
-      this.button(row, 'Mark as unread', 'mod-quiet', () => this.plugin.setProps(file, { status: 'want' }));
+    /* progress while reading */
+    if (status === 'reading') {
+      const prog = info.createDiv('bookshelf-progress');
+      const line = prog.createDiv('bookshelf-progress-line');
+      line.createSpan({ text: 'Page' });
+      this.numberField(line, 'page', fm.page, '0');
+      line.createSpan({ text: 'of' });
+      this.numberField(line, 'pages', fm.pages, '?');
+      const page = Number(fm.page) || 0;
+      const pages = Number(fm.pages) || 0;
+      if (pages) {
+        const pct = Math.max(0, Math.min(100, Math.round((page / pages) * 100)));
+        line.createSpan({ cls: 'bookshelf-progress-pct', text: `${pct}%` });
+        prog.createDiv('bookshelf-progress-bar').createDiv({ attr: { style: `width:${pct}%` } });
+      }
     }
+
+    /* dates */
+    if (status !== 'want') {
+      const dates = info.createDiv('bookshelf-dates');
+      this.dateField(dates, 'Started', 'started', fm.started);
+      if (status === 'read') this.dateField(dates, 'Finished', 'finished', fm.finished);
+    }
+
+    /* small links */
+    const foot = info.createDiv('bookshelf-card-foot');
+    const open = document.body.hasClass('bookshelf-props-open');
+    this.button(foot, open ? 'Hide details' : 'Details', 'mod-link', () => {
+      document.body.toggleClass('bookshelf-props-open', !open);
+      this.render();
+    });
+    this.button(foot, src ? 'Change cover' : 'Find cover', 'mod-link', () => this.plugin.pickCover(file));
+  }
+
+  placeholder(box, file) {
+    box.addClass('is-blank');
+    box.createDiv({ cls: 'bookshelf-card-blank-title', text: file.basename });
+    const b = box.createEl('button', { cls: 'bookshelf-btn mod-primary', text: 'Find cover' });
+    b.addEventListener('click', (e) => { e.preventDefault(); this.plugin.pickCover(file); });
   }
 }
 
@@ -367,7 +462,7 @@ class BookActions extends MarkdownRenderChild {
 module.exports = class BookshelfPlugin extends Plugin {
   async onload() {
     this.registerMarkdownCodeBlockProcessor('bookshelf', (src, el, ctx) => {
-      ctx.addChild(new BookActions(el, this, ctx.sourcePath));
+      ctx.addChild(new BookCard(el, this, ctx.sourcePath));
     });
 
     this.addRibbonIcon('book-plus', 'Add a book', () => this.openAdd());
@@ -447,23 +542,42 @@ module.exports = class BookshelfPlugin extends Plugin {
     }
     if (!this.app.vault.getAbstractFileByPath(BOOKS)) await this.app.vault.createFolder(BOOKS);
 
-    let content = '---\nstatus: want\ncssclasses:\n  - book\n---\n![[Bookshelf.base#Cover]]\n\n```bookshelf\n```\n';
+    let content = '---\nstatus: want\ncssclasses:\n  - book\n---\n\n```bookshelf\n```\n';
     const tpl = this.app.vault.getAbstractFileByPath(TEMPLATE);
     if (tpl instanceof TFile) content = await this.app.vault.read(tpl);
 
     const file = await this.app.vault.create(normalizePath(`${BOOKS}/${safeName(b.title)}.md`), content);
     if (!b.manual) {
-      await this.app.fileManager.processFrontMatter(file, (fm) => {
-        fm.status = fm.status || 'want';
-        fm.author = (b.author_name || []).join(', ');
-        const isbn13 = (b.isbn || []).find((i) => i.length === 13);
-        if (isbn13) fm.isbn = isbn13;
-        if (b.cover_large) fm.cover = b.cover_large;
-        else if (b.cover_i) fm.cover = `https://covers.openlibrary.org/b/id/${b.cover_i}-L.jpg`;
-      });
+      await this.applyDetails(file, b, false);
       new Notice(`Added ${file.basename} to Want to Read`);
     }
     await this.open(file);
+  }
+
+  /* Copy author / ISBN / cover / pages from a search result. When only changing
+   * the cover, keep details the user already filled in. */
+  async applyDetails(file, b, coverOnly) {
+    await this.app.fileManager.processFrontMatter(file, (fm) => {
+      fm.status = fm.status || 'want';
+      const author = (b.author_name || []).join(', ');
+      if (author && (!coverOnly || !fm.author)) fm.author = author;
+      const isbn13 = (b.isbn || []).find((i) => i.length === 13);
+      if (isbn13 && (!coverOnly || !fm.isbn)) fm.isbn = isbn13;
+      if (b.number_of_pages_median && !fm.pages) fm.pages = b.number_of_pages_median;
+      const cover = b.cover_large || (b.cover_i ? `https://covers.openlibrary.org/b/id/${b.cover_i}-L.jpg` : '');
+      if (cover) fm.cover = cover;
+    });
+    if (coverOnly) new Notice('Cover updated');
+  }
+
+  pickCover(file) {
+    new AddBookModal(this.app, this, file).open();
+  }
+
+  async setStatus(file, status) {
+    if (status === 'reading') return this.startReading(file);
+    if (status === 'read') return this.finish(file);
+    await this.setProps(file, { status });
   }
 
   async startReading(file) {
@@ -473,7 +587,8 @@ module.exports = class BookshelfPlugin extends Plugin {
   }
 
   async finish(file) {
-    await this.setProps(file, { status: 'read', finished: today() });
-    new RatingModal(this.app, this, file).open();
+    const fm = this.fm(file);
+    await this.setProps(file, { status: 'read', finished: fm.finished || today() });
+    if (!Number(fm.rating)) new RatingModal(this.app, this, file).open();
   }
 };

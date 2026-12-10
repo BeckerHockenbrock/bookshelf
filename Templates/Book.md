@@ -10,7 +10,6 @@ liked: false
 cssclasses:
   - book
 ---
-![[Bookshelf.base#Cover]]
 
 ```bookshelf
 ```

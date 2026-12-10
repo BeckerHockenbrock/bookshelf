@@ -1,6 +1,6 @@
 /* Bookshelf add-on. Colours fall back if the bookshelf.css snippet is off. */
 .bookshelf-modal,
-.bookshelf-actions,
+.bookshelf-card,
 .bookshelf-rating-modal {
   --bs-gold: var(--shelf-gold, #d9a441);
   --bs-rose: var(--shelf-rose, #d9667a);
@@ -60,34 +60,140 @@
 }
 .bookshelf-result.is-manual .bookshelf-result-title { font-family: var(--font-interface); font-size: var(--font-ui-small); }
 
-/* ---------- Book page actions ---------- */
-.bookshelf-actions {
+/* ---------- Book page header card ---------- */
+.block-language-bookshelf { margin: .4em 0 2em; }
+.cm-preview-code-block:has(.block-language-bookshelf) .edit-block-button { display: none; }
+.cm-preview-code-block:has(.block-language-bookshelf) { background: none !important; border: none !important; padding: 0 !important; }
+
+/* Properties stay hidden on book pages until "Details" is tapped */
+.book { --metadata-display-editing: none; --metadata-display-reading: none; }
+body.bookshelf-props-open .book { --metadata-display-editing: block; --metadata-display-reading: block; }
+
+.bookshelf-card {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 2px 0 6px;
+  gap: 28px;
+  align-items: flex-start;
   font-family: var(--font-interface);
 }
-.block-language-bookshelf { margin: .2em 0 1em; }
-.cm-preview-code-block:has(.block-language-bookshelf) .edit-block-button { display: none; }
-.cm-preview-code-block:has(.block-language-bookshelf) { background: none !important; border: none !important; }
-
-.bookshelf-actions-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.bookshelf-chip {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-  color: var(--bs-muted);
+.bookshelf-card-cover {
+  flex: 0 0 auto;
+  width: 200px;
+  aspect-ratio: 2 / 3;
+  border-radius: 3px 6px 6px 3px;
+  overflow: hidden;
+  position: relative;
+  background: var(--bs-rule);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .3), 0 18px 30px -14px rgba(0, 0, 0, .7);
 }
-.bookshelf-chip.is-reading { color: #7fb3a6; }
-.bookshelf-chip.is-read { color: var(--bs-gold); }
-.bookshelf-when { font-size: var(--font-ui-small); color: var(--bs-muted); }
+.bookshelf-card-cover img { width: 100%; height: 100%; object-fit: cover; display: block; margin: 0; }
+.bookshelf-card-cover::after { /* spine shading */
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(0,0,0,.28) 0, rgba(255,255,255,.08) 3%, rgba(0,0,0,0) 7%);
+}
+.bookshelf-card-cover.is-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 18px;
+  text-align: center;
+  background: linear-gradient(160deg, #4a3a30, #2a211c);
+}
+.bookshelf-card-blank-title { font-family: var(--bs-serif); font-size: 1.25em; line-height: 1.25; color: #efe6d8; }
 
-.bookshelf-actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.bookshelf-card-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 4px;
+}
+.bookshelf-card-author { font-family: var(--bs-serif); font-size: 1.15em; font-style: italic; color: var(--bs-muted); }
+
+/* status switcher */
+.bookshelf-seg {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  width: fit-content;
+  max-width: 100%;
+}
+.bookshelf-seg-btn {
+  flex: 1 1 auto;
+  height: auto;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: var(--font-ui-small);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  color: var(--bs-muted);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.bookshelf-seg-btn:hover { color: var(--text-normal); }
+.bookshelf-seg-btn.is-active { color: var(--background-primary); }
+.bookshelf-seg-btn.is-want.is-active { background: var(--text-muted) !important; }
+.bookshelf-seg-btn.is-reading.is-active { background: #7fb3a6 !important; }
+.bookshelf-seg-btn.is-read.is-active { background: var(--bs-gold) !important; }
+
+/* rating row */
+.bookshelf-card-rate { display: flex; align-items: center; gap: 16px; }
+.bookshelf-reread {
+  font-size: 24px;
+  line-height: 1;
+  color: var(--bs-rule);
+  cursor: pointer;
+  transition: color 150ms ease, transform 300ms ease;
+}
+.bookshelf-reread:hover { transform: rotate(90deg); }
+.bookshelf-reread.is-on { color: #7fb3a6; }
+
+/* reading progress */
+.bookshelf-progress { display: flex; flex-direction: column; gap: 8px; max-width: 320px; }
+.bookshelf-progress-line { display: flex; align-items: center; gap: 8px; color: var(--bs-muted); font-size: var(--font-ui-small); }
+.bookshelf-progress-pct { margin-left: auto; color: #7fb3a6; font-weight: 600; }
+.bookshelf-num {
+  width: 64px;
+  padding: 3px 8px !important;
+  height: auto !important;
+  text-align: center;
+  font-size: var(--font-ui-small) !important;
+  border-radius: 8px !important;
+}
+.bookshelf-progress-bar { height: 6px; border-radius: 99px; background: var(--background-modifier-hover); overflow: hidden; }
+.bookshelf-progress-bar > div { height: 100%; background: #7fb3a6; border-radius: 99px; transition: width 300ms ease; }
+
+/* dates: tap to change */
+.bookshelf-dates { display: flex; gap: 22px; flex-wrap: wrap; }
+.bookshelf-date { position: relative; display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+.bookshelf-date-label { font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--bs-muted); }
+.bookshelf-date-value { font-family: var(--bs-serif); font-size: 1.05em; color: var(--text-normal); border-bottom: 1px dashed transparent; }
+.bookshelf-date:hover .bookshelf-date-value { border-bottom-color: var(--bs-muted); }
+.bookshelf-date.is-empty .bookshelf-date-value { color: var(--bs-muted); font-style: italic; }
+.bookshelf-date input { /* invisible native picker laid over the text */
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+}
+
+.bookshelf-card-foot { display: flex; gap: 4px; margin-left: -8px; }
+
+/* buttons */
 .bookshelf-btn {
   font-size: var(--font-ui-small);
   font-weight: 600;
@@ -101,13 +207,24 @@
   color: var(--text-normal);
 }
 .bookshelf-btn:hover { border-color: var(--bs-muted) !important; }
-.bookshelf-btn.mod-primary {
-  border-color: var(--bs-gold) !important;
-  color: var(--bs-gold);
-}
-.bookshelf-btn.mod-primary:hover { background: var(--bs-gold) !important; color: var(--background-primary); }
-.bookshelf-btn.mod-quiet { border-color: transparent !important; color: var(--bs-muted); font-weight: 500; padding-left: 4px; }
-.bookshelf-btn.mod-quiet:hover { color: var(--text-normal); }
+.bookshelf-btn.mod-primary { border-color: var(--bs-gold) !important; color: var(--bs-gold); }
+.bookshelf-btn.mod-primary:hover { background: var(--bs-gold) !important; color: #2a211c; }
+.bookshelf-btn.mod-link { border-color: transparent !important; color: var(--bs-muted); font-weight: 500; padding: 4px 8px; }
+.bookshelf-btn.mod-link:hover { color: var(--text-normal); }
+
+/* phone / narrow: stack and centre */
+.is-phone .bookshelf-card { flex-direction: column; align-items: center; text-align: center; gap: 22px; }
+.is-phone .bookshelf-card-cover { width: 62%; max-width: 240px; }
+.is-phone .bookshelf-card-info { align-items: center; width: 100%; }
+.is-phone .bookshelf-seg { width: 100%; }
+.is-phone .bookshelf-seg-btn { padding: 10px 6px; font-size: var(--font-ui-medium); }
+.is-phone .bookshelf-card-rate { justify-content: center; }
+.is-phone .bookshelf-rater.is-large .bookshelf-star { font-size: 40px; }
+.is-phone .bookshelf-rater.is-large .bookshelf-heart,
+.is-phone .bookshelf-reread { font-size: 34px; }
+.is-phone .bookshelf-progress { width: 100%; max-width: none; }
+.is-phone .bookshelf-dates { justify-content: center; }
+.is-phone .bookshelf-card-foot { margin-left: 0; }
 
 /* ---------- Stars + heart ---------- */
 .bookshelf-rater { display: flex; align-items: center; gap: 14px; user-select: none; }
@@ -165,3 +282,7 @@
 .bookshelf-rating-modal h3 { font-family: var(--bs-serif); font-weight: 500; margin: 8px 0 0; }
 .bookshelf-rating-sub { font-size: var(--font-ui-small); color: var(--bs-muted); }
 .bookshelf-done { margin-top: 8px; border-radius: 999px; padding: 6px 22px; }
+
+/* no editor hover outline around the book header */
+.cm-embed-block:has(.block-language-bookshelf),
+.cm-embed-block:has(.block-language-bookshelf):hover { box-shadow: none !important; border: none !important; }

@@ -184,21 +184,13 @@ body {
 }
 .book .inline-title { font-size: 2.2em; }
 
-/* Properties panel: quieter */
+/* Properties panel (shown via "Details"): quieter */
 .book .metadata-container {
   --metadata-label-text-color: var(--shelf-muted);
   font-size: var(--font-ui-small);
   border-bottom: 1px solid var(--shelf-rule);
   padding-bottom: .6em;
   margin-bottom: 1.4em;
-}
-
-/* Phone: cover goes on top instead of beside */
-.is-phone .markdown-preview-view.book .bases-embed,
-.is-phone .markdown-source-view.book .internal-embed:has(.bases-embed) {
-  float: none;
-  width: 180px;
-  margin: 0 auto 1.5em;
 }
 
 /* ---------- Diary table ---------- */
